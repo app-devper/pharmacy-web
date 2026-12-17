@@ -1,6 +1,17 @@
+import { todayBangkok } from './date'
+
+const PLAIN_DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * `YYYY-MM-DD` of an API time in the shop's timezone. pharmacy-api answers in
+ * UTC, so a day stored as midnight Bangkok reads as the day before until it
+ * is converted.
+ */
 export function fmtDate(s: string | undefined | null): string {
   if (!s) return '—'
-  return s.slice(0, 10)
+  if (PLAIN_DAY.test(s)) return s
+  const at = new Date(s)
+  return Number.isNaN(at.getTime()) ? '—' : todayBangkok(at)
 }
 
 // Thai locale date-only — "16 เม.ย. 2568"

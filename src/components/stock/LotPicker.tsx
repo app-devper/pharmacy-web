@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getLots } from '../../api/drugs'
+import { fmtDate } from '../../utils/formatters'
 import type { DrugLot } from '../../types/drug'
 import type { LotTarget } from '../../types/stockAdjustment'
 
@@ -55,7 +56,7 @@ export default function LotPicker({ drugId, onChange }: {
       <select value={choice} onChange={e => setChoice(e.target.value)} className={inp}>
         {lots.map(l => (
           <option key={l.id} value={l.id}>
-            {l.lot_number} · หมดอายุ {l.expiry_date.slice(0, 10)} · คงเหลือ {l.remaining}
+            {l.lot_number} · หมดอายุ {fmtDate(l.expiry_date)} · คงเหลือ {l.remaining}
           </option>
         ))}
         <option value="new">+ ล็อตใหม่</option>

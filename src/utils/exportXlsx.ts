@@ -6,7 +6,7 @@ import type { EodReport } from '../types/report'
 import type { ProfitReport } from '../types/profitReport'
 import type { ExpiringLot } from '../types/lot'
 import { MOVEMENT_LABELS, type Movement } from '../types/movement'
-import { fmtDateTime } from './formatters'
+import { fmtDate, fmtDateTime } from './formatters'
 import { todayBangkok } from './date'
 
 function save(wb: XLSX.WorkBook, filename: string) {
@@ -26,7 +26,7 @@ export function exportExpiryXlsx(lots: ExpiringLot[], label: string) {
   const rows = lots.map(l => ({
     'ชื่อยา':     l.drug_name,
     'เลขล็อต':    l.lot_number,
-    'วันหมดอายุ': l.expiry_date.slice(0, 10),
+    'วันหมดอายุ': fmtDate(l.expiry_date),
     'คงเหลือ':    l.remaining,
     'สถานะ':      l.days_left < 0 ? 'หมดอายุแล้ว' : `อีก ${l.days_left} วัน`,
   }))
