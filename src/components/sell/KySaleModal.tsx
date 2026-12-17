@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useCheckout } from '../../hooks/useCheckout'
 import { kyFormsNeeded, missingKyFields } from '../../lib/checkout'
-import { useCart } from '../../context/CartContext'
+import type { SoldCart } from '../../lib/cartSession'
 import { useSettings } from '../../context/SettingsContext'
 import { useToast } from '../../hooks/useToast'
 import type { CartItem, SaleItemInput, SaleKyCapture, SaleResponse } from '../../types/sale'
@@ -9,6 +9,8 @@ import type { Customer } from '../../types/customer'
 import type { PriceTier } from '../../types/drug'
 
 export interface CheckoutData {
+  /** The bill as the cart held it, to settle once recorded. */
+  sold: SoldCart
   cartItems: CartItem[]
   saleItems: SaleItemInput[]
   discountAmt: number
@@ -45,7 +47,6 @@ function Field({ label, required, children }: { label: string; required?: boolea
 const inp = 'w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:border-blue-400'
 
 export default function KySaleModal({ data, onDone, onCancel }: Props) {
-  const { setSelectedCustomer } = useCart()
   const { submit } = useCheckout()
   const { settings } = useSettings()
   const showToast = useToast()
@@ -113,8 +114,7 @@ export default function KySaleModal({ data, onDone, onCancel }: Props) {
         customer_id: data.customer_id,
         ky_skipped_by_cashier: withKy ? undefined : true,
         ky: capture,
-      })
-      setSelectedCustomer(null)
+      }, data.sold)
       onDone(result, data.cartItems, data.priceTier)
     } catch (e: unknown) {
       showToast((e as Error).message || 'เกิดข้อผิดพลาด', 'error')
@@ -124,7 +124,7 @@ export default function KySaleModal({ data, onDone, onCancel }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+    <div role="dialog" aria-modal="true" aria-label="ข้อมูลแบบฟอร์ม ขย." className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 shrink-0">
@@ -132,7 +132,7 @@ export default function KySaleModal({ data, onDone, onCancel }: Props) {
             <h2 className="text-base font-semibold text-gray-800">ข้อมูลแบบฟอร์ม ขย.</h2>
             <p className="text-xs text-gray-400 mt-0.5">กรอกข้อมูลเพิ่มเติมสำหรับยาที่ต้องบันทึก</p>
           </div>
-          <button onClick={onCancel} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">×</button>
+          <button onClick={onCancel} disabled={saving} aria-label="ปิด" className="text-gray-400 hover:text-gray-600 text-2xl leading-none disabled:opacity-40">×</button>
         </div>
 
         {/* Drug chips */}
@@ -248,7 +248,8 @@ export default function KySaleModal({ data, onDone, onCancel }: Props) {
         <div className="px-5 py-3 border-t border-gray-100 flex gap-2 shrink-0">
           <button
             onClick={onCancel}
-            className="px-4 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-sm text-gray-600 transition-colors"
+            disabled={saving}
+            className="px-4 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-sm text-gray-600 transition-colors disabled:opacity-50"
           >
             ยกเลิก
           </button>

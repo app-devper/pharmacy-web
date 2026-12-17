@@ -1,9 +1,10 @@
-import { createContext, useContext, useEffect, useReducer } from 'react'
+import { createContext, useCallback, useContext, useEffect, useReducer } from 'react'
 import type { ReactNode } from 'react'
 import type { CartItem, ParkedSlot } from '../types/sale'
 import type { Drug, AltUnit, PriceTier } from '../types/drug'
 import type { Customer } from '../types/customer'
-import { cartSession, loadSession, saveSession, type DiscountType } from '../lib/cartSession'
+import { useDrugs } from '../hooks/useDrugs'
+import { cartSession, loadSession, saveSession, type DiscountType, type SoldCart } from '../lib/cartSession'
 
 interface CartContextValue {
   items: CartItem[]
@@ -13,6 +14,8 @@ interface CartContextValue {
   /** discount per DISPLAY unit; converted to per-base internally. */
   setItemDiscount: (id: string, unit: string, discount: number) => void
   clearCart: () => void
+  /** The bill was recorded; what was added to its tab meanwhile stays. */
+  settleSold: (sold: SoldCart) => void
   selectedCustomer: Customer | null
   setSelectedCustomer: (c: Customer | null) => void
 
@@ -44,6 +47,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
     saveSession(localStorage, session, Date.now())
   }, [session])
 
+  // Lines keep the drug as it was when added; follow the list so the cart
+  // quotes the price the server will charge.
+  const { drugs } = useDrugs()
+  useEffect(() => {
+    dispatch({ type: 'refreshDrugs', drugs })
+  }, [drugs])
+
+  const settleSold = useCallback((sold: SoldCart) => dispatch({ type: 'sold', ...sold }), [])
+
   const { live, activeSlot, slots } = session
   return (
     <CartContext.Provider value={{
@@ -52,6 +64,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       changeQty: (id, unit, delta) => dispatch({ type: 'changeQty', id, unit, delta }),
       setItemDiscount: (id, unit, discount) => dispatch({ type: 'setItemDiscount', id, unit, discount }),
       clearCart: () => dispatch({ type: 'clear' }),
+      settleSold,
       selectedCustomer: live.customer,
       setSelectedCustomer: customer => dispatch({ type: 'selectCustomer', customer }),
       priceTier: live.priceTier,

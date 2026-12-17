@@ -75,3 +75,72 @@ describe('cartSession', () => {
     expect(loadSession(storage)).toEqual(emptySession())
   })
 })
+
+/** The event for the live bill of `s`, as checkout records it when saving starts. */
+const soldFrom = (s: CartSession): CartEvent => ({
+  type: 'sold', slot: s.activeSlot, items: s.live.items, customerId: s.live.customer?.id, discountInput: s.live.discountInput,
+})
+
+describe('sold', () => {
+  it('keeps the customer and discounts chosen for the next bill while the sale was saving', () => {
+    const before = run(add(), { type: 'setDiscountInput', value: '5' })
+    const next = [
+      add({ id: 'd2' }), { type: 'setItemDiscount', id: 'd2', unit: '', discount: 3 } as CartEvent,
+      { type: 'selectCustomer', customer: customer('wholesale') } as CartEvent, { type: 'setDiscountInput', value: '7' } as CartEvent,
+    ].reduce(cartSession, before)
+    const after = cartSession(next, soldFrom(before))
+    expect(after.live).toMatchObject({ customer: { id: 'c1' }, priceTier: 'wholesale', discountInput: '7' })
+    expect(after.live.items).toMatchObject([{ id: 'd2', qty: 1, itemDiscount: 3 }])
+  })
+
+  it('empties the tab the bill was sold from', () => {
+    const s = run(add(), { type: 'setDiscountInput', value: '5' }, { type: 'selectCustomer', customer: customer('wholesale') })
+    expect(cartSession(s, soldFrom(s)).live).toEqual(emptySession().live)
+  })
+
+  it('settles that tab even when the cashier moved to another while it was saving', () => {
+    const before = run(add())
+    const moved = [{ type: 'switchToSlot', idx: 1, now: 1 } as CartEvent, add({ id: 'd2' })].reduce(cartSession, before)
+    const after = cartSession(moved, soldFrom(before))
+    expect(after.slots[0]).toBeNull()
+    expect(after.live.items).toMatchObject([{ id: 'd2', qty: 1 }])
+  })
+
+  it('keeps what was added while the sale was saving, as a new bill', () => {
+    const before = run({ type: 'selectCustomer', customer: customer('wholesale') }, add(), { type: 'setDiscountInput', value: '5' })
+    const scanned = [add(), add({ id: 'd2' })].reduce(cartSession, before)
+    const after = cartSession(scanned, soldFrom(before))
+    expect(after.live.items).toMatchObject([{ id: 'd1', qty: 1 }, { id: 'd2', qty: 1 }])
+    expect(after.live).toMatchObject({ customer: null, priceTier: 'retail', discountInput: '' })
+  })
+})
+
+describe('refreshDrugs', () => {
+  it('reprices live and parked lines from the current list, keeping quantity and unit', () => {
+    const pack = { name: 'แผง', factor: 10, sell_price: 900 }
+    const s = run(
+      { type: 'add', drug: drug({ alt_units: [pack] }), altUnit: pack },
+      { type: 'switchToSlot', idx: 1, now: 1 }, add(),
+      { type: 'refreshDrugs', drugs: [drug({ sell_price: 120, prices: { retail: 120 }, stock: 3, report_types: ['ky11'], alt_units: [{ ...pack, sell_price: 950 }] })] },
+    )
+    expect(s.live.items[0]).toMatchObject({ qty: 1, sell_price: 120, stock: 3, report_types: ['ky11'] })
+    expect(s.slots[0]?.items[0]).toMatchObject({ qty: 10, selected_unit: 'แผง', selected_unit_factor: 10, selected_unit_price: 950 })
+  })
+
+  it('keeps the number of packs when the pack size changes, as the server refuses the old size', () => {
+    const pack = { name: 'แผง', factor: 10, sell_price: 900 }
+    const s = run(
+      { type: 'add', drug: drug({ alt_units: [pack] }), altUnit: pack }, { type: 'setItemDiscount', id: 'd1', unit: 'แผง', discount: 40 },
+      { type: 'refreshDrugs', drugs: [drug({ alt_units: [{ ...pack, factor: 20 }] })] },
+    )
+    expect(s.live.items[0]).toMatchObject({ qty: 20, selected_unit_factor: 20, itemDiscount: 2 })
+  })
+
+  it('caps a line discount at the new price and keeps a drug that left the list', () => {
+    const s = run(
+      add(), { type: 'setItemDiscount', id: 'd1', unit: '', discount: 80 }, add({ id: 'gone' }),
+      { type: 'refreshDrugs', drugs: [drug({ sell_price: 50, prices: undefined })] },
+    )
+    expect(s.live.items.map(i => [i.id, i.itemDiscount])).toEqual([['d1', 50], ['gone', 0]])
+  })
+})

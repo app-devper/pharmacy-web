@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useSettings } from '../context/SettingsContext'
 import { updateSettings } from '../api/settings'
 import { useToast } from '../hooks/useToast'
@@ -13,30 +13,29 @@ import { defaultSettings, TIMEZONE_OPTIONS } from '../types/setting'
 
 type Tab = 'store' | 'receipt' | 'stock' | 'pharmacist' | 'ky' | 'import'
 
+/** The form opens only on settings the server sent: saving defaults would replace the shop's own. */
 export default function SettingsPage() {
+  const { loaded, failed, reload } = useSettings()
+  if (loaded) return <SettingsForm />
+  if (!failed) return <Spinner />
+  return (
+    <div role="alert" className="p-6 text-sm text-gray-600 space-y-3">
+      <p>โหลดการตั้งค่าไม่สำเร็จ</p>
+      <Button onClick={() => { void reload() }}>ลองใหม่</Button>
+    </div>
+  )
+}
+
+function SettingsForm() {
   const canEdit = useCan('edit_settings')
-  const { settings, loading, setSettings } = useSettings()
+  const { settings, setSettings } = useSettings()
   const { stockChanged } = useDrugs()
   const showToast = useToast()
 
   const [tab, setTab] = useState<Tab>('store')
   const [form, setForm] = useState<Settings>(settings)
   const [saving, setSaving] = useState(false)
-  const [loadedOnce, setLoadedOnce] = useState(false)
   const [showImportJson, setShowImportJson] = useState(false)
-
-  // Seed the form from context only once (when settings arrive the first time).
-  // Afterwards the local form is authoritative until the user clicks Save, so
-  // background context updates don't silently wipe unsaved edits.
-  useEffect(() => {
-    if (loadedOnce) return
-    if (settings.updated_at || settings.store.name !== defaultSettings.store.name) {
-      setForm(settings)
-      setLoadedOnce(true)
-    }
-  }, [settings, loadedOnce])
-
-  if (loading && !form.store.name) return <Spinner />
 
   const setStore = (k: keyof Settings['store'], v: string) =>
     setForm(f => ({ ...f, store: { ...f.store, [k]: v } }))

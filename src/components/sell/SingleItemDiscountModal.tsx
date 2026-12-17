@@ -35,7 +35,7 @@ export default function SingleItemDiscountModal({ item, onConfirm, onClose }: Pr
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+    <div role="dialog" aria-modal="true" aria-label="ส่วนลดรายการ" className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-xs">
 
         {/* Header */}

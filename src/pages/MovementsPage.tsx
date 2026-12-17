@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { getMovements } from '../api/movements'
 import { useToast } from '../hooks/useToast'
 import { useServerRead } from '../hooks/useServerRead'
-import { fmtDateThai } from '../utils/formatters'
+import { fmtDateTime } from '../utils/formatters'
 import { MOVEMENT_LABELS, type Movement, type MovementType } from '../types/movement'
 import Spinner from '../components/ui/Spinner'
 import { exportMovementsXlsx } from '../utils/exportXlsx'
@@ -69,8 +69,11 @@ export default function MovementsPage() {
   }), [from, to, debouncedSearch, types])
 
   const read = useCallback(
-    () => getMovements({ ...filter, limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
-    [filter, page],
+    // No type chosen is nothing to show; the server reads a missing filter as every type.
+    () => types.size === 0
+      ? Promise.resolve({ items: [], total: 0 })
+      : getMovements({ ...filter, limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
+    [filter, page, types],
   )
   const { data: { items, total }, loading } = useServerRead<{ items: Movement[]; total: number }>(
     read, { items: [], total: 0 }, { followStock: true },
@@ -220,7 +223,7 @@ export default function MovementsPage() {
                 return (
                   <tr key={`${m.id}-${idx}`} className="border-t border-gray-50 hover:bg-gray-50">
                     <td className="py-2.5 px-4 text-xs text-gray-500 whitespace-nowrap">
-                      {fmtDateThai(m.at)}
+                      {fmtDateTime(m.at)}
                     </td>
                     <td className="py-2.5 px-3">
                       <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${cfg?.bg} ${cfg?.text}`}>

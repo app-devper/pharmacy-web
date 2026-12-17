@@ -5,6 +5,7 @@ import { createAdjustment } from '../../api/stockAdjustments'
 import { useToast } from '../../hooks/useToast'
 import type { Drug } from '../../types/drug'
 import { ADJUSTMENT_REASONS, type AdjustmentReason, type LotTarget } from '../../types/stockAdjustment'
+import { parseDelta } from '../../lib/stockInput'
 import LotPicker from './LotPicker'
 
 interface Props {
@@ -15,7 +16,9 @@ interface Props {
 
 export default function StockAdjustmentModal({ drug, onClose, onSaved }: Props) {
   const showToast = useToast()
-  const [delta, setDelta]   = useState(0)
+  // Kept as typed: "-" on the way to "-5" is not a number yet.
+  const [deltaText, setDeltaText] = useState('')
+  const delta = parseDelta(deltaText)
   const [reason, setReason] = useState<AdjustmentReason | ''>('')
   const [note, setNote]     = useState('')
   const [loading, setLoading] = useState(false)
@@ -60,18 +63,20 @@ export default function StockAdjustmentModal({ drug, onClose, onSaved }: Props) 
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setDelta(d => d - 1)}
+              onClick={() => setDeltaText(String(delta - 1))}
               className="w-9 h-9 rounded-lg border border-gray-200 text-gray-600 hover:bg-red-50 hover:border-red-300 hover:text-red-600 text-lg font-bold transition-colors"
             >−</button>
             <input
-              type="number"
-              value={delta}
-              onChange={e => setDelta(parseInt(e.target.value) || 0)}
+              type="text"
+              aria-label="จำนวนที่ปรับ"
+              placeholder="เช่น -5 หรือ 10"
+              value={deltaText}
+              onChange={e => setDeltaText(e.target.value)}
               className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm text-center focus:outline-none focus:border-blue-400"
             />
             <button
               type="button"
-              onClick={() => setDelta(d => d + 1)}
+              onClick={() => setDeltaText(String(delta + 1))}
               className="w-9 h-9 rounded-lg border border-gray-200 text-gray-600 hover:bg-green-50 hover:border-green-300 hover:text-green-600 text-lg font-bold transition-colors"
             >+</button>
           </div>

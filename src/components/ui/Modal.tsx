@@ -8,7 +8,7 @@ interface Props {
 
 export default function Modal({ title, onClose, children }: Props) {
   return (
-    <div className="fixed inset-0 bg-black/50 z-40 flex items-center justify-center p-4 overscroll-contain" onClick={onClose}>
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 bg-black/50 z-40 flex items-center justify-center p-4 overscroll-contain" onClick={onClose}>
       <div
         className="bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] flex flex-col"
         onClick={e => e.stopPropagation()}

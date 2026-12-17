@@ -7,6 +7,9 @@ import SaleDetailModal from '../components/sell/SaleDetailModal'
 import Spinner from '../components/ui/Spinner'
 import { todayBangkok } from '../utils/date'
 
+/** The most bills pharmacy-api answers at once (sales.maxHistoryLimit). */
+const HISTORY_LIMIT = 1000
+
 export default function SalesHistoryPage() {
   const today = todayBangkok()
   const [from, setFrom] = useState(today)
@@ -16,7 +19,7 @@ export default function SalesHistoryPage() {
 
   // Follows stock changes, so a void or return made here (or anywhere) shows up.
   const read = useCallback(
-    () => getSales({ from, to, q: q.trim() || undefined, limit: 500 }),
+    () => getSales({ from, to, q: q.trim() || undefined, limit: HISTORY_LIMIT }),
     [from, to, q],
   )
   const { data: sales, loading, reload: load } = useServerRead<Sale[]>(read, [], { followStock: true })
@@ -75,6 +78,12 @@ export default function SalesHistoryPage() {
           {voidedCount > 0 && (
             <span className="text-red-500"><span className="font-semibold">{voidedCount}</span> ยกเลิก</span>
           )}
+        </div>
+      )}
+
+      {!loading && sales.length >= HISTORY_LIMIT && (
+        <div role="status" className="mb-3 px-4 py-2 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
+          แสดงได้สูงสุด {HISTORY_LIMIT.toLocaleString()} บิลล่าสุด ยอดรวมจึงยังไม่ครบ กรุณาเลือกช่วงวันที่ให้แคบลง
         </div>
       )}
 

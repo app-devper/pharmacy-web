@@ -3,6 +3,7 @@ import Button from '../ui/Button'
 import { useSaleCorrections } from '../../hooks/useSaleCorrections'
 import { useToast } from '../../hooks/useToast'
 import { errorText } from '../../lib/latest'
+import { refundFor } from '../../lib/refund'
 import { fmtDate, fmtMoney } from '../../utils/formatters'
 import type { Sale, SaleItem, DrugReturn } from '../../types/sale'
 
@@ -41,11 +42,13 @@ export default function ReturnSaleModal({ sale, items, existingReturns, onClose,
   }
 
   const refund = useMemo(() =>
-    items.reduce((sum, i) => sum + (returnQtys[i.id] ?? 0) * i.price, 0),
-    [items, returnQtys]
+    refundFor(sale, items, returnQtys, existingReturns.reduce((sum, r) => sum + r.refund, 0)),
+    [sale, items, returnQtys, existingReturns]
   )
 
-  const canSave = refund > 0 && reason.trim() !== '' && !loading
+  // Free items come back too, with nothing to refund.
+  const returning = items.some(i => (returnQtys[i.id] ?? 0) > 0)
+  const canSave = returning && reason.trim() !== '' && !loading
 
   const handleSave = async () => {
     if (!canSave) return

@@ -55,7 +55,7 @@ branch.
 
 ## 4. Build
 
-This repo has **no test runner** (no vitest/jest/Playwright), so there is no test-first step. Keep logic in plain functions/hooks so tests can be added later, and prove the change in the running app (stage 5).
+Tests run with vitest (`npm test`; CI runs them). Keep logic in plain functions in `src/lib/` with the test beside it, written first. There are no component or browser tests, so prove changes to views in the running app (stage 5).
 
 Commit in small conventional commits: `feat(scope): …`, `fix(scope): …`,
 `refactor(scope): …`, `test(scope): …`, `chore(scope): …`.

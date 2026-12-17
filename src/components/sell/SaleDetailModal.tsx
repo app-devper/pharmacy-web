@@ -53,6 +53,7 @@ export default function SaleDetailModal({ sale, onClose, onSaleChanged }: Props)
           name:  i.drug_name,
           qty:   Math.floor(i.qty / factor),
           price: i.price * factor,
+          lineTotal: i.subtotal,
           unit:  i.unit || undefined,
         }
       }),

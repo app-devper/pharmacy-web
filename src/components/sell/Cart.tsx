@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react'
 import { useCart } from '../../context/CartContext'
 import { useCheckout } from '../../hooks/useCheckout'
 import { kyFormsNeeded, oversoldLines, saleItemsOf, totalsOf } from '../../lib/checkout'
+import type { SoldCart } from '../../lib/cartSession'
+import { round2 } from '../../lib/money'
 import { useDrugs } from '../../hooks/useDrugs'
 import { useSettings } from '../../context/SettingsContext'
 import { useToast } from '../../hooks/useToast'
@@ -53,6 +55,7 @@ export default function Cart({ onCheckoutDone, onAddCustomer, onKyRequired }: Pr
   const hasAnyDiscount = totalDiscount > 0
 
   const handleCheckout = async () => {
+    if (loading) return // Enter in the received field, while a sale is being saved
     if (items.length === 0) { showToast('ตะกร้าว่างเปล่า', 'error'); return }
     if (!received.trim()) { showToast('กรุณาระบุจำนวนเงินที่รับ', 'error'); return }
     const recv = parseFloat(received)
@@ -68,9 +71,11 @@ export default function Cart({ onCheckoutDone, onAddCustomer, onKyRequired }: Pr
 
   // allowOversell names the drugs the cashier confirmed selling short.
   const runCheckout = async (allowOversell: ReadonlySet<string>, recv: number) => {
+    const sold: SoldCart = { slot: activeSlot, items, customerId: selectedCustomer?.id, discountInput }
     const saleItems = saleItemsOf(items, priceTier, drugs, allowOversell)
     if (kyFormsNeeded(items, settings.ky.skip_auto).length > 0) {
       onKyRequired({
+        sold,
         cartItems: [...items],
         saleItems,
         discountAmt: cartDiscountAmt,
@@ -92,7 +97,7 @@ export default function Cart({ onCheckoutDone, onAddCustomer, onKyRequired }: Pr
         discount: cartDiscountAmt || undefined,
         received: recv,
         customer_id: selectedCustomer?.id,
-      })
+      }, sold)
       setReceived('')
       onCheckoutDone(result, soldItems, soldTier)
     } catch (e: unknown) {
@@ -103,12 +108,12 @@ export default function Cart({ onCheckoutDone, onAddCustomer, onKyRequired }: Pr
   }
 
   const recvNum = parseFloat(received) || 0
-  const change = Math.max(0, recvNum - netTotal)
+  const change = round2(Math.max(0, recvNum - netTotal))
 
   // Quick-cash chips: exact + next-higher 100/500/1000, deduped, max 4 chips.
   const quickAmounts = (() => {
     if (netTotal <= 0) return [] as number[]
-    const exact = Math.round(netTotal * 100) / 100
+    const exact = netTotal
     const up = (step: number) => Math.ceil(netTotal / step) * step
     const set = new Set<number>([exact])
     for (const n of [up(100), up(500), up(1000)]) {

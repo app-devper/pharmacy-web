@@ -25,7 +25,7 @@ export default function ReceiptModal({ result, items, tier, onClose }: Props) {
     printReceipt({
       billNo:   result.bill_no,
       date,
-      items:    lines.map(l => ({ name: l.name, qty: l.qty, price: l.price, unit: l.unit })),
+      items:    lines.map(l => ({ name: l.name, qty: l.qty, price: l.price, lineTotal: l.lineTotal, unit: l.unit })),
       discount: result.discount,
       total:    result.total,
       received: result.total + result.change,  // received = total + change
@@ -44,7 +44,7 @@ export default function ReceiptModal({ result, items, tier, onClose }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-40 flex items-center justify-center p-4 overscroll-contain" onClick={onClose}>
+    <div role="dialog" aria-modal="true" aria-label="ใบเสร็จ" data-allow-scan className="fixed inset-0 bg-black/50 z-40 flex items-center justify-center p-4 overscroll-contain" onClick={onClose}>
       <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm" onClick={e => e.stopPropagation()}>
         <div className="text-center px-5 pt-5 pb-3 border-b border-dashed border-gray-200">
           <div className="font-bold text-lg text-gray-800">{settings.store.name || 'ร้านยา'}</div>

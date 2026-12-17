@@ -8,6 +8,7 @@ import { useBarcodeScanner } from '../hooks/useBarcodeScanner'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import { useToast } from '../hooks/useToast'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
+import { dialogBlocksScan } from '../lib/openDialog'
 import DrugGrid from '../components/sell/DrugGrid'
 import Cart from '../components/sell/Cart'
 import ReceiptModal from '../components/sell/ReceiptModal'
@@ -20,7 +21,11 @@ export default function SellPage() {
   const { addToCart, clearCart, items: cartItems } = useCart()
   const showToast = useToast()
   const online = useOnlineStatus()
-  useKeyboardShortcuts({ onClearCart: clearCart })
+  useKeyboardShortcuts({
+    onClearCart: () => {
+      if (cartItems.length > 0 && window.confirm('ล้างรายการในบิลนี้ทั้งหมด?')) clearCart()
+    },
+  })
   const [receipt, setReceipt] = useState<{ result: SaleResponse; items: CartItem[]; tier: PriceTier } | null>(null)
   const [showAddCustomer, setShowAddCustomer] = useState(false)
   const [kyData, setKyData] = useState<CheckoutData | null>(null)
@@ -32,6 +37,10 @@ export default function SellPage() {
   useEffect(() => () => { clearTimeout(highlightTimer.current) }, [])
 
   useBarcodeScanner((barcode) => {
+    if (dialogBlocksScan()) {
+      showToast('ปิดหน้าต่างที่เปิดอยู่ก่อนสแกนยา', 'error')
+      return
+    }
     // Match precedence:
     //   1. An alt_unit barcode → adds that specific unit to the cart
     //   2. The drug's main barcode

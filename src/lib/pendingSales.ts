@@ -1,6 +1,7 @@
 import { isTemporaryFailure } from '../api/client'
 import { abandonQueued, postSale } from '../api/salesTransport'
 import type { SaleInput, SaleResponse } from '../types/sale'
+import { round2 } from './money'
 import { kyRecordLabel, submitKyRecords } from './kyRecords'
 import { enqueueSale, getPendingSales, putPendingSale, removePendingSale, type PendingSale } from './offlineQueue'
 import { newRequestId } from './requestId'
@@ -73,7 +74,8 @@ export async function submitSale(intent: SaleIntent): Promise<Submitted> {
 
 async function keepPending(intent: SaleIntent): Promise<Submitted> {
   const id    = await enqueueSale(intent)
-  const total = Math.max(0, intent.items.reduce((s, i) => s + i.price * i.qty, 0) - (intent.discount ?? 0))
+  const subtotal = intent.items.reduce((s, i) => s + round2(i.price * i.qty), 0)
+  const total = round2(Math.max(0, subtotal - (intent.discount ?? 0)))
   changed()
   return {
     status: 'pending',
@@ -81,7 +83,7 @@ async function keepPending(intent: SaleIntent): Promise<Submitted> {
       bill_no:  `${PENDING_BILL_PREFIX}${id.slice(-8)}`,
       total,
       discount: intent.discount ?? 0,
-      change:   Math.max(0, intent.received - total),
+      change:   round2(Math.max(0, intent.received - total)),
     },
   }
 }
