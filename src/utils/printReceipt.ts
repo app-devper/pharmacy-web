@@ -1,3 +1,5 @@
+import { printPopup } from './printPopup'
+
 export interface PrintReceiptItem {
   name:  string
   qty:   number           // number in the DISPLAY unit (e.g. 2 for "2 แผง")
@@ -147,11 +149,5 @@ export function printReceipt(opts: PrintReceiptOptions) {
     alert('กรุณาอนุญาต popup เพื่อพิมพ์ใบเสร็จ')
     return
   }
-  popup.document.open()
-  popup.document.write(html)
-  popup.document.close()
-  // Give images/fonts time to load before printing
-  popup.onload = () => { popup.focus(); popup.print() }
-  // Fallback if onload doesn't fire (already loaded)
-  setTimeout(() => { try { popup.focus(); popup.print() } catch { /* ignore */ } }, 500)
+  printPopup(popup, html)
 }

@@ -1,3 +1,5 @@
+import { printPopup } from './printPopup'
+
 export interface BarcodeLabel {
   name: string
   barcode: string
@@ -137,9 +139,5 @@ export function printBarcodeLabels(opts: PrintBarcodeLabelsOptions) {
     alert('กรุณาอนุญาต popup เพื่อพิมพ์ฉลาก')
     return
   }
-  popup.document.open()
-  popup.document.write(html)
-  popup.document.close()
-  popup.onload = () => { popup.focus(); popup.print() }
-  setTimeout(() => { try { popup.focus(); popup.print() } catch { /* ignore */ } }, 500)
+  printPopup(popup, html)
 }
