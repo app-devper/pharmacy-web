@@ -7,6 +7,7 @@ import LotPicker from '../components/stock/LotPicker'
 import Modal from '../components/ui/Modal'
 import type { LotTarget } from '../types/stockAdjustment'
 import type { StockCount } from '../types/stockCount'
+import { parseCount } from '../lib/stockInput'
 import Button from '../components/ui/Button'
 import Spinner from '../components/ui/Spinner'
 import { fmtDateTime } from '../utils/formatters'
@@ -56,9 +57,8 @@ export default function StockCountPage() {
   const draftItems = useMemo(() => {
     return drugs.flatMap(drug => {
       const raw = countInputs[drug.id]
-      if (raw == null || raw === '') return []
-      const counted = Number(raw)
-      if (!Number.isInteger(counted) || counted < 0) return []
+      const counted = raw ? parseCount(raw) : null
+      if (counted === null) return []
       return [{
         drug,
         counted,
@@ -66,6 +66,12 @@ export default function StockCountPage() {
       }]
     })
   }, [countInputs, drugs])
+
+  // Typed, but not a count: saving stops on these rather than leaving them out.
+  const badCounts = useMemo(
+    () => drugs.filter(d => countInputs[d.id] && parseCount(countInputs[d.id]) === null),
+    [countInputs, drugs],
+  )
 
   const changedItems = draftItems.filter(item => item.delta !== 0)
   const totalAbsDelta = changedItems.reduce((sum, item) => sum + Math.abs(item.delta), 0)
@@ -77,7 +83,8 @@ export default function StockCountPage() {
   const fillVisibleFromSystem = () => {
     setCountInputs(prev => {
       const next = { ...prev }
-      for (const drug of filteredDrugs) next[drug.id] = String(drug.stock)
+      // An oversold drug has negative stock, which nobody can count.
+      for (const drug of filteredDrugs) if (drug.stock >= 0) next[drug.id] = String(drug.stock)
       return next
     })
   }
@@ -98,6 +105,12 @@ export default function StockCountPage() {
   })
 
   const handleSave = async () => {
+    if (badCounts.length > 0) {
+      const names = badCounts.slice(0, 3).map(d => d.name).join(', ')
+      const more = badCounts.length > 3 ? ` และอีก ${badCounts.length - 3} รายการ` : ''
+      showToast(`จำนวนที่นับต้องเป็นจำนวนเต็ม 0 ขึ้นไป: ${names}${more}`, 'error')
+      return
+    }
     if (draftItems.length === 0) {
       showToast('กรุณากรอกจำนวนที่นับได้อย่างน้อย 1 รายการ', 'error')
       return
@@ -143,7 +156,7 @@ export default function StockCountPage() {
         <div className="flex-1" />
         <Button variant="secondary" onClick={fillVisibleFromSystem}>เติมตามระบบ</Button>
         <Button variant="secondary" onClick={clearDraft}>ล้าง</Button>
-        <Button onClick={handleSave} disabled={saving || draftItems.length === 0}>
+        <Button onClick={handleSave} disabled={saving || (draftItems.length === 0 && badCounts.length === 0)}>
           {saving ? 'กำลังบันทึก…' : 'บันทึกรอบตรวจนับ'}
         </Button>
       </div>
@@ -188,8 +201,9 @@ export default function StockCountPage() {
                 {virtualItems.map(v => {
                   const drug = filteredDrugs[v.index]
                   const raw = countInputs[drug.id] ?? ''
-                  const counted = raw === '' ? null : Number(raw)
-                  const delta = counted == null || !Number.isFinite(counted) ? 0 : counted - drug.stock
+                  const counted = parseCount(raw)
+                  const invalid = raw !== '' && counted === null
+                  const delta = counted === null ? 0 : counted - drug.stock
                   return (
                     <tr
                       key={drug.id}
@@ -208,13 +222,14 @@ export default function StockCountPage() {
                           min={0}
                           value={raw}
                           onChange={e => setCount(drug.id, e.target.value)}
-                          className="w-28 border border-gray-200 rounded-lg px-3 py-1.5 text-sm text-right focus:outline-none focus:border-blue-400"
+                          aria-invalid={invalid}
+                          className={`w-28 border rounded-lg px-3 py-1.5 text-sm text-right focus:outline-none focus:border-blue-400 ${invalid ? 'border-red-400 bg-red-50' : 'border-gray-200'}`}
                         />
                       </td>
                       <td className={`px-4 py-2 text-right tabular-nums font-medium ${
                         delta > 0 ? 'text-green-600' : delta < 0 ? 'text-red-600' : 'text-gray-400'
                       }`}>
-                        {raw === '' ? '—' : delta > 0 ? `+${delta}` : delta}
+                        {counted === null ? '—' : delta > 0 ? `+${delta}` : delta}
                       </td>
                     </tr>
                   )

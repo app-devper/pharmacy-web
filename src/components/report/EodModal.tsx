@@ -5,6 +5,7 @@ import { useServerRead } from '../../hooks/useServerRead'
 import { exportEodXlsx } from '../../utils/exportXlsx'
 import Button from '../ui/Button'
 import Spinner from '../ui/Spinner'
+import { cashDifference } from '../../lib/stockInput'
 import { todayBangkok } from '../../utils/date'
 
 interface Props { onClose: () => void }
@@ -29,9 +30,7 @@ export default function EodModal({ onClose }: Props) {
   // A failed read must not leave the previous day's figures on screen.
   const report = eod.error ? null : eod.data
 
-  const diff = report && actual !== ''
-    ? (parseFloat(actual) || 0) - report.net_cash
-    : null
+  const diff = report ? cashDifference(actual, report.net_cash) : null
 
   const diffColor = diff === null ? '' : diff === 0 ? 'text-green-600' : diff < 0 ? 'text-red-600' : 'text-amber-600'
   const diffLabel = diff === null ? '' : diff === 0 ? 'ตรงกัน ✓' : diff < 0 ? `ขาด ฿${Math.abs(diff).toLocaleString('th-TH')}` : `เกิน ฿${Math.abs(diff).toLocaleString('th-TH')}`
