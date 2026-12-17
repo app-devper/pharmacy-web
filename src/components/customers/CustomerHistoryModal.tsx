@@ -60,7 +60,7 @@ export default function CustomerHistoryModal({ customer, onClose }: Props) {
                 <div className="text-xs text-emerald-500">ยอดสะสม</div>
               </div>
               <div className="bg-blue-50 rounded-xl px-4 py-2 text-center">
-                <div className="text-base font-bold text-blue-700">{sales.length}</div>
+                <div className="text-base font-bold text-blue-700">{sales.filter(s => !s.voided).length}</div>
                 <div className="text-xs text-blue-500">ครั้ง</div>
               </div>
               <div className="bg-gray-50 rounded-xl px-4 py-2 text-center">
@@ -99,9 +99,12 @@ export default function CustomerHistoryModal({ customer, onClose }: Props) {
                   {sales.map(sale => (
                     <tr key={sale.id} className="border-t border-gray-50 hover:bg-gray-50 cursor-pointer"
                       onClick={() => setDetailSale(sale)}>
-                      <td className="py-3 px-6 font-mono font-semibold text-gray-800">{sale.bill_no}</td>
+                      <td className="py-3 px-6 font-mono font-semibold text-gray-800">
+                        {sale.bill_no}
+                        {sale.voided && <span className="ml-2 px-2 py-0.5 bg-red-100 text-red-600 text-xs font-medium rounded-full">ยกเลิก</span>}
+                      </td>
                       <td className="py-3 px-3 text-gray-500 text-xs">{fmtDateThai(sale.sold_at)}</td>
-                      <td className="py-3 px-6 text-right font-medium text-gray-800">{fmtMoney(sale.total)}</td>
+                      <td className={`py-3 px-6 text-right font-medium ${sale.voided ? 'text-gray-400 line-through' : 'text-gray-800'}`}>{fmtMoney(sale.total)}</td>
                       <td className="py-3 px-4 text-center">
                         <button
                           onClick={e => { e.stopPropagation(); setDetailSale(sale) }}

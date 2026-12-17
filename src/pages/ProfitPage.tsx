@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { ProfitReport, DrugProfit } from '../types/profitReport'
 import { getProfitReport } from '../api/report'
 import { useToast } from '../hooks/useToast'
+import { createLatest, errorText } from '../lib/latest'
 import { fmtMoney } from '../utils/formatters'
 import { exportProfitXlsx } from '../utils/exportXlsx'
 import Button from '../components/ui/Button'
@@ -52,17 +53,21 @@ const COLS: { key: SortCol; label: string; align: string }[] = [
 export default function ProfitPage() {
   const [from, setFrom] = useState(monthStartStr)
   const [to, setTo]     = useState(todayStr)
-  const [report, setReport] = useState<ProfitReport | null>(null)
+  const [shown, setShown] = useState<{ data: ProfitReport; from: string; to: string } | null>(null)
   const [loading, setLoading] = useState(false)
   const [sortCol, setSortCol] = useState<SortCol>('profit')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
   const showToast = useToast()
+  const [latest] = useState(createLatest)
+  const report = shown?.data ?? null
 
   const fetch = async (f = from, t = to) => {
     setLoading(true)
-    try { setReport(await getProfitReport(f, t)) }
-    catch (e: unknown) { showToast((e as Error).message, 'error') }
-    finally { setLoading(false) }
+    const outcome = await latest.run(getProfitReport(f, t))
+    if (outcome.status === 'stale') return
+    setLoading(false)
+    if (outcome.status === 'ok') setShown({ data: outcome.value, from: f, to: t })
+    else showToast(errorText(outcome.error), 'error')
   }
 
   const applyPreset = (getRange: () => [string, string]) => {
@@ -129,10 +134,10 @@ export default function ProfitPage() {
         </div>
 
         <div className="ml-auto flex gap-2">
-          {report && (
+          {shown && (
             <Button
               variant="secondary"
-              onClick={() => exportProfitXlsx(report, from, to)}
+              onClick={() => exportProfitXlsx(shown.data, shown.from, shown.to)}
               className="border-green-300 text-green-700 hover:bg-green-50"
             >
               Excel

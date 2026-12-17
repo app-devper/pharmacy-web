@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { missingFields, toInput, type KyForm, type KyRegister } from '../lib/kyRegister'
+import { createLatest, errorText } from '../lib/latest'
 import { monthBangkok } from '../utils/date'
 import { useToast } from './useToast'
 
@@ -13,15 +14,19 @@ export function useKyRegister<Row, Input>(register: KyRegister<Row, Input>, blan
   const [month, setMonth] = useState(() => monthBangkok())
   const [rows, setRows] = useState<Row[]>([])
   const [loading, setLoading] = useState(true)
+  const [latest] = useState(createLatest)
   const [form, setForm] = useState<KyForm<Input> | null>(null)
   const [saving, setSaving] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
-    try { setRows(await register.list(month)) }
-    catch (e: unknown) { showToast((e as Error).message, 'error') }
-    finally { setLoading(false) }
-  }, [register, month, showToast])
+    const outcome = await latest.run(register.list(month))
+    if (outcome.status === 'stale') return
+    setLoading(false)
+    // After a failure no rows, rather than another month's under this name.
+    setRows(outcome.status === 'ok' ? outcome.value : [])
+    if (outcome.status === 'failed') showToast(errorText(outcome.error), 'error')
+  }, [register, month, showToast, latest])
 
   useEffect(() => { load() }, [load])
 
