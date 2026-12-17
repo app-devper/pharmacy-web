@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useDrugs } from '../../hooks/useDrugs'
 import { getDrugSellPrice } from '../../types/drug'
 import { createImport, updateImport, confirmImport, getImport } from '../../api/imports'
@@ -9,6 +9,8 @@ import Button from '../ui/Button'
 import Spinner from '../ui/Spinner'
 import { genLotNumber } from '../../utils/lot'
 import { todayBangkok } from '../../utils/date'
+import { fmtDate } from '../../utils/formatters'
+import { drugChoices, filledRows, invalidRows } from '../../lib/importForm'
 
 interface Props {
   existingId?: string   // set for edit mode
@@ -27,8 +29,7 @@ function emptyRow(): POItemInput {
 }
 
 function toAPIItems(rows: POItemInput[]): POItem[] {
-  return rows
-    .filter(r => r.drug_id)
+  return filledRows(rows)
     .map(r => ({
       drug_id: r.drug_id,
       drug_name: r.drug_name,
@@ -51,6 +52,11 @@ export default function ImportFormModal({ existingId, onClose, onSaved }: Props)
   const [errors, setErrors] = useState<Set<number>>(new Set())
   const [saving, setSaving] = useState(false)
   const [loadingEdit, setLoadingEdit] = useState(!!existingId)
+  // Saving a form that failed to load would replace the receipt with a blank one.
+  const [loadFailed, setLoadFailed] = useState(false)
+  // The receipt this form writes to, once it exists: a retry after a failed
+  // confirm must not create a second one.
+  const savedId = useRef(existingId)
   const { suppliers } = useSuppliers()
 
   // Load existing PO for edit mode
@@ -60,7 +66,7 @@ export default function ImportFormModal({ existingId, onClose, onSaved }: Props)
       setHeader({
         supplier: po.supplier,
         invoice_no: po.invoice_no,
-        receive_date: po.receive_date ? po.receive_date.slice(0, 10) : getToday(),
+        receive_date: po.receive_date ? fmtDate(po.receive_date) : getToday(),
         notes: po.notes,
       })
       setRows(po.items.map(item => ({
@@ -75,6 +81,7 @@ export default function ImportFormModal({ existingId, onClose, onSaved }: Props)
       setLoadingEdit(false)
     }).catch(e => {
       showToast((e as Error).message, 'error')
+      setLoadFailed(true)
       setLoadingEdit(false)
     })
   }, [existingId, showToast])
@@ -85,8 +92,10 @@ export default function ImportFormModal({ existingId, onClose, onSaved }: Props)
     setRows(prev => prev.map((r, i) => i !== idx ? r : { ...r, [k]: v }))
   }, [])
 
+  const choices = useMemo(() => drugChoices(drugs), [drugs])
+
   const onDrugNameChange = useCallback((idx: number, value: string) => {
-    const matched = drugs.find(d => d.name === value)
+    const matched = choices.get(value)
     setRows(prev => prev.map((row, i) => {
       if (i !== idx) return row
       return {
@@ -98,24 +107,40 @@ export default function ImportFormModal({ existingId, onClose, onSaved }: Props)
           ? '' : row.sell_price,
       }
     }))
-  }, [drugs])
+  }, [choices])
 
   const addRow = () => setRows(prev => [...prev, emptyRow()])
 
   const removeRow = (idx: number) =>
     setRows(prev => prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev)
 
-  const validate = (): boolean => {
-    const invalid = new Set<number>()
-    rows.forEach((row, i) => {
-      if (!row.drug_id || !row.lot_number || !row.expiry_date
-        || !(parseInt(row.qty) > 0) || !(parseFloat(row.cost_price) >= 0)) {
-        invalid.add(i)
-      }
-    })
-    setErrors(invalid)
-    return invalid.size === 0
+  const validate = (step: 'draft' | 'confirm'): boolean => {
+    if (filledRows(rows).length === 0) {
+      showToast('กรุณาเพิ่มรายการยาอย่างน้อย 1 รายการ', 'error')
+      return false
+    }
+    const invalid = invalidRows(rows, step)
+    setErrors(new Set(invalid))
+    if (invalid.length === 0) return true
+    const at = invalid.map(i => i + 1).join(', ')
+    showToast(step === 'draft'
+      ? `รายการที่ ${at}: เลือกยาจากรายการ และระบุจำนวนเป็นจำนวนเต็มมากกว่า 0`
+      : `รายการที่ ${at}: กรุณากรอกข้อมูลให้ครบ`, 'error')
+    return false
   }
+
+  /** Writes the form to its receipt, creating it the first time. */
+  const save = async (): Promise<string> => {
+    if (savedId.current) {
+      await updateImport(savedId.current, buildInput())
+    } else {
+      savedId.current = (await createImport(buildInput())).id
+    }
+    return savedId.current
+  }
+
+  // A draft created by a confirm that then failed belongs in the list behind.
+  const handleClose = () => (savedId.current !== existingId ? onSaved() : onClose())
 
   const buildInput = (): POInput => ({
     supplier: header.supplier,
@@ -127,13 +152,10 @@ export default function ImportFormModal({ existingId, onClose, onSaved }: Props)
 
   const handleSaveDraft = async () => {
     if (!header.supplier) { showToast('กรุณาระบุผู้ขาย', 'error'); return }
+    if (!validate('draft')) return
     setSaving(true)
     try {
-      if (existingId) {
-        await updateImport(existingId, buildInput())
-      } else {
-        await createImport(buildInput())
-      }
+      await save()
       showToast('บันทึกแบบร่างสำเร็จ')
       onSaved()
     } catch (e: unknown) { showToast((e as Error).message, 'error') }
@@ -142,7 +164,7 @@ export default function ImportFormModal({ existingId, onClose, onSaved }: Props)
 
   const handleConfirm = async () => {
     if (!header.supplier) { showToast('กรุณาระบุผู้ขาย', 'error'); return }
-    if (!validate()) { showToast('กรุณากรอกข้อมูลรายการให้ครบ', 'error'); return }
+    if (!validate('confirm')) return
 
     const items = toAPIItems(rows)
     const totalCost = items.reduce((s, i) => s + i.qty * i.cost_price, 0)
@@ -154,14 +176,7 @@ export default function ImportFormModal({ existingId, onClose, onSaved }: Props)
 
     setSaving(true)
     try {
-      let poId = existingId
-      if (!poId) {
-        const created = await createImport(buildInput())
-        poId = created.id
-      } else {
-        await updateImport(poId, buildInput())
-      }
-      await confirmImport(poId!)
+      await confirmImport(await save())
       stockChanged()
       showToast(`รับสินค้าสำเร็จ ${items.length} รายการ`)
       onSaved()
@@ -193,11 +208,15 @@ export default function ImportFormModal({ existingId, onClose, onSaved }: Props)
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 shrink-0">
           <h2 className="text-base font-semibold text-gray-800">{title}</h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">×</button>
+          <button onClick={handleClose} disabled={saving} aria-label="ปิด" className="text-gray-400 hover:text-gray-600 text-2xl leading-none disabled:opacity-40">×</button>
         </div>
 
         {loadingEdit ? (
           <div className="flex-1 flex items-center justify-center"><Spinner /></div>
+        ) : loadFailed ? (
+          <div role="alert" className="px-6 py-12 text-center text-sm text-gray-500">
+            โหลดใบนำเข้าไม่สำเร็จ กรุณาปิดแล้วเปิดใหม่อีกครั้ง
+          </div>
         ) : (
           <>
             {/* Scrollable body */}
@@ -296,7 +315,7 @@ export default function ImportFormModal({ existingId, onClose, onSaved }: Props)
                                 onChange={e => setRow(idx, 'qty', e.target.value)}
                                 min={1}
                                 placeholder="0"
-                                className={`w-full border rounded-lg px-2 py-1.5 text-xs text-right focus:outline-none focus:border-blue-400 ${hasError && !(parseInt(row.qty) > 0) ? 'border-red-300' : 'border-gray-200'}`}
+                                className={`w-full border rounded-lg px-2 py-1.5 text-xs text-right focus:outline-none focus:border-blue-400 ${hasError && !(Number.isInteger(Number(row.qty)) && Number(row.qty) > 0) ? 'border-red-300' : 'border-gray-200'}`}
                               />
                             </td>
                             <td className="px-2 py-1.5">
@@ -358,7 +377,7 @@ export default function ImportFormModal({ existingId, onClose, onSaved }: Props)
 
             {/* Footer actions */}
             <div className="px-6 py-4 border-t border-gray-100 flex gap-2 shrink-0">
-              <Button variant="secondary" onClick={onClose} className="w-24">ยกเลิก</Button>
+              <Button variant="secondary" onClick={handleClose} disabled={saving} className="w-24">ยกเลิก</Button>
               <div className="flex-1" />
               <Button variant="secondary" onClick={handleSaveDraft} disabled={saving}>
                 {saving ? 'กำลังบันทึก…' : 'บันทึกแบบร่าง'}
@@ -373,8 +392,8 @@ export default function ImportFormModal({ existingId, onClose, onSaved }: Props)
 
       {/* Drug datalist — single list for all rows */}
       <datalist id="import-drug-datalist">
-        {drugs.map(d => (
-          <option key={d.id} value={d.name} />
+        {[...choices].map(([label, d]) => (
+          <option key={d.id} value={label} />
         ))}
       </datalist>
 
