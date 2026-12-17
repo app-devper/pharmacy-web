@@ -46,6 +46,12 @@ describe('drugChoices', () => {
     expect(choices.get('Amox')?.id).toBe('c')
   })
 
+  it('never lets a made-up label hide a drug really named that', () => {
+    const choices = drugChoices([drug('a', 'Para', '500 mg'), drug('b', 'Para', '325 mg'), drug('c', 'Para (500 mg)')])
+    expect([...choices.values()].map(d => d.id).sort()).toEqual(['a', 'b', 'c'])
+    expect(choices.get('Para (500 mg)')).toBeUndefined()
+  })
+
   it('still keeps both when the strength is the same too', () => {
     const choices = drugChoices([drug('a', 'Para', '500 mg', '111'), drug('b', 'Para', '500 mg', '222')])
     expect([...choices.values()].map(d => d.id).sort()).toEqual(['a', 'b'])

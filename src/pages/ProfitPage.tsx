@@ -67,7 +67,10 @@ export default function ProfitPage() {
     if (outcome.status === 'stale') return
     setLoading(false)
     if (outcome.status === 'ok') setShown({ data: outcome.value, from: f, to: t })
-    else showToast(errorText(outcome.error), 'error')
+    else {
+      setShown(null) // not the last range's figures under these dates
+      showToast(errorText(outcome.error), 'error')
+    }
   }
 
   const applyPreset = (getRange: () => [string, string]) => {

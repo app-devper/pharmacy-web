@@ -15,9 +15,9 @@ type Tab = 'store' | 'receipt' | 'stock' | 'pharmacist' | 'ky' | 'import'
 
 /** The form opens only on settings the server sent: saving defaults would replace the shop's own. */
 export default function SettingsPage() {
-  const { loading, loaded, reload } = useSettings()
+  const { loaded, failed, reload } = useSettings()
   if (loaded) return <SettingsForm />
-  if (loading) return <Spinner />
+  if (!failed) return <Spinner />
   return (
     <div role="alert" className="p-6 text-sm text-gray-600 space-y-3">
       <p>โหลดการตั้งค่าไม่สำเร็จ</p>

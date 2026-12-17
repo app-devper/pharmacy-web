@@ -4,7 +4,7 @@ import type { CartItem, ParkedSlot } from '../types/sale'
 import type { Drug, AltUnit, PriceTier } from '../types/drug'
 import type { Customer } from '../types/customer'
 import { useDrugs } from '../hooks/useDrugs'
-import { cartSession, loadSession, saveSession, type DiscountType } from '../lib/cartSession'
+import { cartSession, loadSession, saveSession, type DiscountType, type SoldCart } from '../lib/cartSession'
 
 interface CartContextValue {
   items: CartItem[]
@@ -14,8 +14,8 @@ interface CartContextValue {
   /** discount per DISPLAY unit; converted to per-base internally. */
   setItemDiscount: (id: string, unit: string, discount: number) => void
   clearCart: () => void
-  /** The bill in tab `slot` was recorded; anything added to it meanwhile stays. */
-  settleSold: (slot: number, items: CartItem[]) => void
+  /** The bill was recorded; what was added to its tab meanwhile stays. */
+  settleSold: (sold: SoldCart) => void
   selectedCustomer: Customer | null
   setSelectedCustomer: (c: Customer | null) => void
 
@@ -54,7 +54,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'refreshDrugs', drugs })
   }, [drugs])
 
-  const settleSold = useCallback((slot: number, items: CartItem[]) => dispatch({ type: 'sold', slot, items }), [])
+  const settleSold = useCallback((sold: SoldCart) => dispatch({ type: 'sold', ...sold }), [])
 
   const { live, activeSlot, slots } = session
   return (

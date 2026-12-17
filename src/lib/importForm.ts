@@ -30,22 +30,21 @@ export function invalidRows(rows: POItemInput[], step: 'draft' | 'confirm'): num
 
 type NamedDrug = Pick<Drug, 'id' | 'name' | 'strength' | 'barcode'>
 
+/** Ways to name a drug, plainest first; the last is always its own. */
+function labelsFor(d: NamedDrug): string[] {
+  const named = d.strength ? `${d.name} (${d.strength})` : d.name
+  return [...new Set([d.name, named, ...(d.barcode ? [`${named} [${d.barcode}]`] : []), `${named} [${d.id}]`])]
+}
+
 /**
- * What the drug field offers, by label: the name, or for drugs sharing a name
- * the name with what tells them apart. A bare shared name matches nothing.
+ * What the drug field offers, by label: the plainest name no other drug could
+ * also go by. A shared name on its own matches nothing.
  */
 export function drugChoices<D extends NamedDrug>(drugs: D[]): Map<string, D> {
-  const count = (labels: string[]) => {
-    const seen = new Map<string, number>()
-    for (const l of labels) seen.set(l, (seen.get(l) ?? 0) + 1)
-    return seen
-  }
-  const withStrength = (d: D) => d.strength ? `${d.name} (${d.strength})` : d.name
-  const names = count(drugs.map(d => d.name))
-  const strengths = count(drugs.map(withStrength))
+  const uses = new Map<string, number>()
+  for (const label of drugs.flatMap(labelsFor)) uses.set(label, (uses.get(label) ?? 0) + 1)
   return new Map(drugs.map(d => {
-    if (names.get(d.name) === 1) return [d.name, d]
-    if (d.strength && strengths.get(withStrength(d)) === 1) return [withStrength(d), d]
-    return [`${withStrength(d)} [${d.barcode || d.id.slice(-6)}]`, d]
+    const labels = labelsFor(d)
+    return [labels.find(l => uses.get(l) === 1) ?? labels[labels.length - 1], d]
   }))
 }

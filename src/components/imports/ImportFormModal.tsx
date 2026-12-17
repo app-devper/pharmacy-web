@@ -57,6 +57,7 @@ export default function ImportFormModal({ existingId, onClose, onSaved }: Props)
   // The receipt this form writes to, once it exists: a retry after a failed
   // confirm must not create a second one.
   const savedId = useRef(existingId)
+  const written = useRef(false)
   const { suppliers } = useSuppliers()
 
   // Load existing PO for edit mode
@@ -136,11 +137,12 @@ export default function ImportFormModal({ existingId, onClose, onSaved }: Props)
     } else {
       savedId.current = (await createImport(buildInput())).id
     }
+    written.current = true
     return savedId.current
   }
 
-  // A draft created by a confirm that then failed belongs in the list behind.
-  const handleClose = () => (savedId.current !== existingId ? onSaved() : onClose())
+  // A save whose confirm then failed still changed the list behind.
+  const handleClose = () => (written.current ? onSaved() : onClose())
 
   const buildInput = (): POInput => ({
     supplier: header.supplier,

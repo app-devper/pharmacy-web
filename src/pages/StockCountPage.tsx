@@ -218,8 +218,8 @@ export default function StockCountPage() {
                       <td className="px-4 py-2 text-right tabular-nums">{drug.stock}</td>
                       <td className="px-4 py-2 text-right">
                         <input
-                          type="number"
-                          min={0}
+                          type="text"
+                          inputMode="numeric"
                           value={raw}
                           onChange={e => setCount(drug.id, e.target.value)}
                           aria-invalid={invalid}

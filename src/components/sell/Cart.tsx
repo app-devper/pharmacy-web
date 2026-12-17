@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useCart } from '../../context/CartContext'
 import { useCheckout } from '../../hooks/useCheckout'
 import { kyFormsNeeded, oversoldLines, saleItemsOf, totalsOf } from '../../lib/checkout'
+import type { SoldCart } from '../../lib/cartSession'
 import { round2 } from '../../lib/money'
 import { useDrugs } from '../../hooks/useDrugs'
 import { useSettings } from '../../context/SettingsContext'
@@ -70,10 +71,11 @@ export default function Cart({ onCheckoutDone, onAddCustomer, onKyRequired }: Pr
 
   // allowOversell names the drugs the cashier confirmed selling short.
   const runCheckout = async (allowOversell: ReadonlySet<string>, recv: number) => {
+    const sold: SoldCart = { slot: activeSlot, items, customerId: selectedCustomer?.id, discountInput }
     const saleItems = saleItemsOf(items, priceTier, drugs, allowOversell)
     if (kyFormsNeeded(items, settings.ky.skip_auto).length > 0) {
       onKyRequired({
-        slot: activeSlot,
+        sold,
         cartItems: [...items],
         saleItems,
         discountAmt: cartDiscountAmt,
@@ -95,7 +97,7 @@ export default function Cart({ onCheckoutDone, onAddCustomer, onKyRequired }: Pr
         discount: cartDiscountAmt || undefined,
         received: recv,
         customer_id: selectedCustomer?.id,
-      }, { slot: activeSlot, items: soldItems })
+      }, sold)
       setReceived('')
       onCheckoutDone(result, soldItems, soldTier)
     } catch (e: unknown) {

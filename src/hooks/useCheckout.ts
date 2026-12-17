@@ -3,13 +3,8 @@ import { useCart } from '../context/CartContext'
 import { useDrugs } from './useDrugs'
 import { stockCatchUp } from '../lib/checkout'
 import { SaleAttempt, submitSale, type Submitted } from '../lib/pendingSales'
-import type { CartItem, SaleInput, SaleResponse } from '../types/sale'
-
-/** The bill being sold: its tab and its lines. */
-export interface SoldCart {
-  slot: number
-  items: CartItem[]
-}
+import type { SoldCart } from '../lib/cartSession'
+import type { SaleInput, SaleResponse } from '../types/sale'
 
 /**
  * Submits the cart's sale the one way every checkout path shares (the plain
@@ -35,7 +30,7 @@ export function useCheckout() {
     attempt.current.done()
     const catchUp = stockCatchUp(submitted, input.items, drugs)
     stockChanged(catchUp.kind === 'patch' ? catchUp.updates : undefined)
-    settleSold(cart.slot, cart.items)
+    settleSold(cart)
     return submitted.status === 'confirmed' ? submitted.sale : submitted.receipt
   }, [drugs, stockChanged, settleSold])
 

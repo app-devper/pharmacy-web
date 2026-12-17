@@ -4,6 +4,7 @@ export interface PrintReceiptItem {
   name:  string
   qty:   number           // number in the DISPLAY unit (e.g. 2 for "2 แผง")
   price: number           // per DISPLAY unit
+  lineTotal: number       // as the bill records it
   unit?: string           // display unit name — appended to qty (e.g. "แผง")
 }
 
@@ -55,12 +56,11 @@ export function printReceipt(opts: PrintReceiptOptions) {
 
   const itemRows = items
     .map(i => {
-      const subtotal = i.price * i.qty
       const qtyLabel = i.unit ? `${i.qty} ${esc(i.unit)}` : String(i.qty)
       return `
         <div class="row">
           <span class="item-name">${esc(i.name)}</span>
-          <span class="item-right">฿${fmt(subtotal)}</span>
+          <span class="item-right">฿${fmt(i.lineTotal)}</span>
         </div>
         <div class="row item-detail">
           <span>${qtyLabel} × ฿${fmt(i.price)}</span>

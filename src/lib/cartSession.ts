@@ -34,6 +34,14 @@ export interface CartSession {
   slots: (ParkedSlot | null)[]
 }
 
+/** A bill being sold: its tab, and what it held when saving started. */
+export interface SoldCart {
+  slot: number
+  items: CartItem[]
+  customerId?: string
+  discountInput: string
+}
+
 export type CartEvent =
   | { type: 'add'; drug: Drug; altUnit: AltUnit | null }
   /** delta is in DISPLAY units (1 pack, not 10 tablets). */
@@ -44,8 +52,8 @@ export type CartEvent =
   | { type: 'setDiscountInput'; value: string }
   | { type: 'setDiscountType'; value: DiscountType }
   | { type: 'clear' }
-  /** The bill in tab `slot` was recorded with these lines. */
-  | { type: 'sold'; slot: number; items: CartItem[] }
+  /** The bill in tab `slot` was recorded, as it was when saving started. */
+  | ({ type: 'sold' } & SoldCart)
   /** The drug list was read again: prices, units, KY forms and stock may have changed. */
   | { type: 'refreshDrugs'; drugs: Drug[] }
   | { type: 'switchToSlot'; idx: number; now: number }
@@ -120,13 +128,32 @@ function liveOf(slot: ParkedSlot | null): LiveCart {
   }
 }
 
-/** The lines left once the sold ones are taken out; what was added while the sale was saving stays. */
+/** The lines left once the sold ones are taken out. A discount given on the sold line goes with it. */
 function withoutSold(items: CartItem[], sold: CartItem[]): CartItem[] {
   return items.flatMap(i => {
     const line = sold.find(x => rowMatches(x, i.id, i.selected_unit ?? ''))
-    const qty = i.qty - (line?.qty ?? 0)
-    return qty > 0 ? [{ ...i, qty }] : []
+    if (!line) return [i]
+    const qty = i.qty - line.qty
+    const itemDiscount = i.itemDiscount === line.itemDiscount ? 0 : i.itemDiscount
+    return qty > 0 ? [{ ...i, qty, itemDiscount }] : []
   })
+}
+
+/**
+ * What a tab holds after its bill was recorded: what the cashier added or
+ * chose for the next customer while it was saving, and nothing of the sold one.
+ */
+function afterSale(cart: LiveCart, sold: SoldCart): LiveCart {
+  const customer = cart.customer?.id === sold.customerId ? null : cart.customer
+  const priceTier = tierOf(customer)
+  const keepDiscount = cart.discountInput !== sold.discountInput
+  return {
+    items: capDiscounts(withoutSold(cart.items, sold.items), priceTier),
+    customer,
+    priceTier,
+    discountInput: keepDiscount ? cart.discountInput : '',
+    discountType: keepDiscount ? cart.discountType : '฿',
+  }
 }
 
 /** Cart lines with their drug as it is now; a drug no longer listed keeps its line as it was. */
@@ -135,13 +162,17 @@ function withCurrentDrugs(items: CartItem[], byId: ReadonlyMap<string, Drug>, ti
     const drug = byId.get(i.id)
     if (!drug) return i
     const alt = drug.alt_units?.find(a => a.name === i.selected_unit)
+    // A pack that changed size stays the same number of packs, and its
+    // discount the same per pack.
+    const oldFactor = i.selected_unit_factor ?? 1
+    const factor = alt?.factor ?? oldFactor
     return {
       ...drug,
-      qty: i.qty,
-      itemDiscount: i.itemDiscount,
+      qty: factor === oldFactor ? i.qty : Math.round(i.qty / oldFactor) * factor,
+      itemDiscount: factor === oldFactor ? i.itemDiscount : i.itemDiscount * oldFactor / factor,
       ...(i.selected_unit ? {
         selected_unit: i.selected_unit,
-        selected_unit_factor: i.selected_unit_factor,
+        selected_unit_factor: factor,
         selected_unit_price: alt?.sell_price ?? i.selected_unit_price,
       } : {}),
     }
@@ -178,14 +209,11 @@ export function cartSession(s: CartSession, e: CartEvent): CartSession {
     case 'clear':
       return { ...s, live: EMPTY_LIVE }
     case 'sold': {
-      const cart = e.slot === s.activeSlot ? s.live : s.slots[e.slot]
-      if (!cart) return s
-      // What is left is the next customer's, so the sold bill's customer and
-      // discount do not carry over to it.
-      const live: LiveCart = { ...EMPTY_LIVE, items: withoutSold(cart.items, e.items).map(i => ({ ...i, itemDiscount: 0 })) }
-      if (e.slot === s.activeSlot) return { ...s, live }
-      const parkedAt = s.slots[e.slot]?.parkedAt ?? 0
-      return { ...s, slots: s.slots.map((v, i) => i === e.slot ? snapshot(live, parkedAt) : v) }
+      if (e.slot === s.activeSlot) return { ...s, live: afterSale(s.live, e) }
+      const parked = s.slots[e.slot]
+      if (!parked) return s
+      const left = snapshot(afterSale(liveOf(parked), e), parked.parkedAt)
+      return { ...s, slots: s.slots.map((v, i) => i === e.slot ? left : v) }
     }
     case 'refreshDrugs': {
       const byId = new Map(e.drugs.map(d => [d.id, d]))

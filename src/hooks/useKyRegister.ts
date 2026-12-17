@@ -12,7 +12,9 @@ import { useToast } from './useToast'
 export function useKyRegister<Row, Input>(register: KyRegister<Row, Input>, blank: () => KyForm<Input>) {
   const showToast = useToast()
   const [month, setMonth] = useState(() => monthBangkok())
-  const [rows, setRows] = useState<Row[]>([])
+  // With their month, so one month's rows never show or export as another's.
+  const [shown, setShown] = useState<{ month: string; rows: Row[] }>({ month, rows: [] })
+  const rows = shown.month === month ? shown.rows : []
   const [loading, setLoading] = useState(true)
   const [latest] = useState(createLatest)
   const [form, setForm] = useState<KyForm<Input> | null>(null)
@@ -23,8 +25,7 @@ export function useKyRegister<Row, Input>(register: KyRegister<Row, Input>, blan
     const outcome = await latest.run(register.list(month))
     if (outcome.status === 'stale') return
     setLoading(false)
-    // After a failure no rows, rather than another month's under this name.
-    setRows(outcome.status === 'ok' ? outcome.value : [])
+    setShown({ month, rows: outcome.status === 'ok' ? outcome.value : [] })
     if (outcome.status === 'failed') showToast(errorText(outcome.error), 'error')
   }, [register, month, showToast, latest])
 
@@ -45,7 +46,10 @@ export function useKyRegister<Row, Input>(register: KyRegister<Row, Input>, blan
 
   return {
     month, setMonth, rows, loading, reload: load,
-    exportXlsx: () => register.exportXlsx(rows, month),
+    exportXlsx: () => {
+      if (loading) { showToast('กำลังโหลดรายการ รอสักครู่', 'error'); return }
+      register.exportXlsx(rows, month)
+    },
     /** The add form while it is open. */
     form,
     open: () => setForm(blank()),

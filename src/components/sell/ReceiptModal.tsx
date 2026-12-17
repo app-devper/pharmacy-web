@@ -25,7 +25,7 @@ export default function ReceiptModal({ result, items, tier, onClose }: Props) {
     printReceipt({
       billNo:   result.bill_no,
       date,
-      items:    lines.map(l => ({ name: l.name, qty: l.qty, price: l.price, unit: l.unit })),
+      items:    lines.map(l => ({ name: l.name, qty: l.qty, price: l.price, lineTotal: l.lineTotal, unit: l.unit })),
       discount: result.discount,
       total:    result.total,
       received: result.total + result.change,  // received = total + change

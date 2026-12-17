@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useCheckout } from '../../hooks/useCheckout'
 import { kyFormsNeeded, missingKyFields } from '../../lib/checkout'
+import type { SoldCart } from '../../lib/cartSession'
 import { useSettings } from '../../context/SettingsContext'
 import { useToast } from '../../hooks/useToast'
 import type { CartItem, SaleItemInput, SaleKyCapture, SaleResponse } from '../../types/sale'
@@ -8,8 +9,8 @@ import type { Customer } from '../../types/customer'
 import type { PriceTier } from '../../types/drug'
 
 export interface CheckoutData {
-  /** The cart tab this bill is in. */
-  slot: number
+  /** The bill as the cart held it, to settle once recorded. */
+  sold: SoldCart
   cartItems: CartItem[]
   saleItems: SaleItemInput[]
   discountAmt: number
@@ -113,7 +114,7 @@ export default function KySaleModal({ data, onDone, onCancel }: Props) {
         customer_id: data.customer_id,
         ky_skipped_by_cashier: withKy ? undefined : true,
         ky: capture,
-      }, { slot: data.slot, items: data.cartItems })
+      }, data.sold)
       onDone(result, data.cartItems, data.priceTier)
     } catch (e: unknown) {
       showToast((e as Error).message || 'เกิดข้อผิดพลาด', 'error')
