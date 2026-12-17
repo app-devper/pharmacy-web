@@ -75,3 +75,49 @@ describe('cartSession', () => {
     expect(loadSession(storage)).toEqual(emptySession())
   })
 })
+
+describe('sold', () => {
+  it('empties the tab the bill was sold from', () => {
+    const s = run(add(), { type: 'setDiscountInput', value: '5' }, { type: 'selectCustomer', customer: customer('wholesale') })
+    expect(cartSession(s, { type: 'sold', slot: 0, items: s.live.items }).live).toEqual(emptySession().live)
+  })
+
+  it('settles that tab even when the cashier moved to another while it was saving', () => {
+    const before = run(add())
+    const sold = before.live.items
+    const moved = [{ type: 'switchToSlot', idx: 1, now: 1 } as CartEvent, add({ id: 'd2' })].reduce(cartSession, before)
+    const after = cartSession(moved, { type: 'sold', slot: 0, items: sold })
+    expect(after.slots[0]).toBeNull()
+    expect(after.live.items).toMatchObject([{ id: 'd2', qty: 1 }])
+  })
+
+  it('keeps what was added while the sale was saving, as a new bill', () => {
+    const before = run({ type: 'selectCustomer', customer: customer('wholesale') }, add(), { type: 'setDiscountInput', value: '5' })
+    const sold = before.live.items
+    const scanned = [add(), add({ id: 'd2' })].reduce(cartSession, before)
+    const after = cartSession(scanned, { type: 'sold', slot: 0, items: sold })
+    expect(after.live.items).toMatchObject([{ id: 'd1', qty: 1 }, { id: 'd2', qty: 1 }])
+    expect(after.live).toMatchObject({ customer: null, priceTier: 'retail', discountInput: '' })
+  })
+})
+
+describe('refreshDrugs', () => {
+  it('reprices live and parked lines from the current list, keeping quantity and unit', () => {
+    const pack = { name: 'แผง', factor: 10, sell_price: 900 }
+    const s = run(
+      { type: 'add', drug: drug({ alt_units: [pack] }), altUnit: pack },
+      { type: 'switchToSlot', idx: 1, now: 1 }, add(),
+      { type: 'refreshDrugs', drugs: [drug({ sell_price: 120, prices: { retail: 120 }, stock: 3, report_types: ['ky11'], alt_units: [{ ...pack, sell_price: 950 }] })] },
+    )
+    expect(s.live.items[0]).toMatchObject({ qty: 1, sell_price: 120, stock: 3, report_types: ['ky11'] })
+    expect(s.slots[0]?.items[0]).toMatchObject({ qty: 10, selected_unit: 'แผง', selected_unit_factor: 10, selected_unit_price: 950 })
+  })
+
+  it('caps a line discount at the new price and keeps a drug that left the list', () => {
+    const s = run(
+      add(), { type: 'setItemDiscount', id: 'd1', unit: '', discount: 80 }, add({ id: 'gone' }),
+      { type: 'refreshDrugs', drugs: [drug({ sell_price: 50, prices: undefined })] },
+    )
+    expect(s.live.items.map(i => [i.id, i.itemDiscount])).toEqual([['d1', 50], ['gone', 0]])
+  })
+})

@@ -1,3 +1,5 @@
+import { cartDiscountOf } from '../../lib/checkout'
+
 interface Props {
   subtotal: number          // ยอดหลังหักส่วนลดรายการแล้ว
   cartDiscount: string
@@ -15,16 +17,12 @@ export default function CartDiscountModal({
   onSetCartDiscountType,
   onClose,
 }: Props) {
-  const value = parseFloat(cartDiscount) || 0
-  const discountAmt = cartDiscountType === '%'
-    ? Math.min(subtotal * value / 100, subtotal)
-    : Math.min(value, subtotal)
-  const netTotal = subtotal - discountAmt
+  const { cartDiscount: discountAmt, net: netTotal } = cartDiscountOf(subtotal, cartDiscount, cartDiscountType)
 
   const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 })
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+    <div role="dialog" aria-modal="true" aria-label="ส่วนลดรวม" className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm flex flex-col">
 
         {/* Header */}
@@ -69,7 +67,7 @@ export default function CartDiscountModal({
           </div>
           {discountAmt > 0 && (
             <div className="flex justify-between text-sm text-rose-500">
-              <span>ส่วนลด{cartDiscountType === '%' ? ` ${value}%` : ''}</span>
+              <span>ส่วนลด{cartDiscountType === '%' ? ` ${cartDiscount}%` : ''}</span>
               <span>-฿{fmt(discountAmt)}</span>
             </div>
           )}

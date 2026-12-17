@@ -132,3 +132,16 @@ describe('stockCatchUp', () => {
       .toEqual({ kind: 'patch', updates: [{ drug_id: 'd1', new_stock: 0 }] })
   })
 })
+
+describe('totalsOf rounding', () => {
+  it('rounds a percent discount and the net to the satang, so paying the exact amount shown is enough', () => {
+    const t = totalsOf([line({ qty: 1, sell_price: 9.99 })], 'retail', '5', '%')
+    expect(t).toMatchObject({ subtotal: 9.99, cartDiscount: 0.5, net: 9.49 })
+  })
+
+  it('rounds each line as the server does before adding them up', () => {
+    const items = [line({ qty: 1, sell_price: 0.125 }), line({ id: 'd2', qty: 1, sell_price: 0.125 })]
+    expect(totalsOf(items, 'retail', '', '฿').subtotal).toBe(0.26)
+    expect(receiptLinesOf(items, 'retail').map(l => l.lineTotal)).toEqual([0.13, 0.13])
+  })
+})

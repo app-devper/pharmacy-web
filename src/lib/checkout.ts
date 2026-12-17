@@ -2,6 +2,7 @@ import { getDrugSellPrice } from '../types/drug'
 import type { Drug, PriceTier } from '../types/drug'
 import { resolvePrice } from '../utils/pricing'
 import type { CartItem, SaleItemInput, SaleKyCapture, StockUpdate } from '../types/sale'
+import { round2 } from './money'
 import type { Submitted } from './pendingSales'
 
 /**
@@ -22,7 +23,6 @@ export function itemBasePrice(item: CartItem, tier: PriceTier = 'retail'): numbe
   const factor = item.selected_unit_factor ?? 1
   // Round per-base prices to 2 decimals so fractional division (e.g. ฿100/3)
   // doesn't show long-tail floats on the cart or leak into receipt math.
-  const round2 = (n: number) => Math.round(n * 100) / 100
   if (factor > 1 && item.selected_unit) {
     const alt = item.alt_units?.find(a => a.name === item.selected_unit)
     if (alt) {
@@ -88,16 +88,31 @@ export interface CartTotals {
   net: number
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100
+/** What a cart line sells for, rounded to the satang as the server records it. */
+export function lineTotal(item: CartItem, tier: PriceTier): number {
+  return round2(linePrice(item, tier) * item.qty)
+}
 
-/** The cart's amounts. A cart discount never exceeds the subtotal. */
-export function totalsOf(items: CartItem[], tier: PriceTier, discountInput: string, discountType: '฿' | '%'): CartTotals {
-  const gross = items.reduce((s, i) => s + itemBasePrice(i, tier) * i.qty, 0)
-  const itemDiscount = items.reduce((s, i) => s + lineDiscount(i, tier) * i.qty, 0)
-  const subtotal = round2(items.reduce((s, i) => s + linePrice(i, tier) * i.qty, 0))
+/** The cart discount that applies to this subtotal, never more than it, and the net after it. */
+export function cartDiscountOf(
+  subtotal: number, discountInput: string, discountType: '฿' | '%',
+): Pick<CartTotals, 'cartDiscount' | 'net'> {
   const value = parseFloat(discountInput) || 0
-  const cartDiscount = Math.max(0, discountType === '%' ? Math.min(subtotal * value / 100, subtotal) : Math.min(value, subtotal))
-  return { gross, itemDiscount, subtotal, cartDiscount, net: subtotal - cartDiscount }
+  const asked = discountType === '%' ? subtotal * value / 100 : value
+  const cartDiscount = round2(Math.max(0, Math.min(asked, subtotal)))
+  return { cartDiscount, net: round2(subtotal - cartDiscount) }
+}
+
+/**
+ * The cart's amounts, rounded where pharmacy-api rounds them (each line, the
+ * discount, the net), so what the cashier quotes is what the bill records.
+ * A cart discount never exceeds the subtotal.
+ */
+export function totalsOf(items: CartItem[], tier: PriceTier, discountInput: string, discountType: '฿' | '%'): CartTotals {
+  const gross = round2(items.reduce((s, i) => s + round2(itemBasePrice(i, tier) * i.qty), 0))
+  const subtotal = round2(items.reduce((s, i) => s + lineTotal(i, tier), 0))
+  const itemDiscount = round2(gross - subtotal)
+  return { gross, itemDiscount, subtotal, ...cartDiscountOf(subtotal, discountInput, discountType) }
 }
 
 export interface ReceiptLine {
@@ -121,8 +136,8 @@ export function receiptLinesOf(items: CartItem[], tier: PriceTier): ReceiptLine[
       name: i.name,
       qty: Math.floor(i.qty / factor),
       unit: i.selected_unit || i.unit,
-      price: perBase * factor,
-      lineTotal: perBase * i.qty,
+      price: round2(perBase * factor),
+      lineTotal: lineTotal(i, tier),
     }
   })
 }

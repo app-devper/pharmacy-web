@@ -1,6 +1,7 @@
 import { CartItem as CartItemType } from '../../types/sale'
 import { useCart } from '../../context/CartContext'
-import { itemBasePrice } from '../../lib/checkout'
+import { itemBasePrice, linePrice, lineTotal } from '../../lib/checkout'
+import { round2 } from '../../lib/money'
 
 interface Props {
   item: CartItemType
@@ -14,16 +15,12 @@ export default function CartItemRow({ item, onChangeQty, onDiscount }: Props) {
   const factor = item.selected_unit_factor ?? 1
   // basePrice = per BASE unit at the cart's current tier; displayPrice = per DISPLAY unit.
   const basePrice = itemBasePrice(item, priceTier)
-  const displayPrice = basePrice * factor
+  const displayPrice = round2(basePrice * factor)
   const baseDiscount = item.itemDiscount || 0
-  const displayDiscount = baseDiscount * factor
-  const effectiveDisplayPrice = Math.max(0, displayPrice - displayDiscount)
+  const effectiveDisplayPrice = round2(linePrice(item, priceTier) * factor)
   const hasDiscount = baseDiscount > 0
   const displayQty = Math.floor(item.qty / factor)
   const displayUnit = unit || item.unit
-
-  // Disable + button when the next display-unit step would exceed stock
-  const canIncrement = item.qty + factor <= item.stock
 
   return (
     <div className="flex items-center gap-2 py-2 border-b border-gray-50 group">
@@ -64,14 +61,13 @@ export default function CartItemRow({ item, onChangeQty, onDiscount }: Props) {
         <span className="w-6 text-center text-sm font-medium">{displayQty}</span>
         <button
           onClick={() => onChangeQty(item.id, unit, 1)}
-          disabled={!canIncrement}
-          className="w-6 h-6 rounded bg-gray-100 hover:bg-gray-200 text-sm font-bold flex items-center justify-center disabled:opacity-40"
+          className="w-6 h-6 rounded bg-gray-100 hover:bg-gray-200 text-sm font-bold flex items-center justify-center"
         >+</button>
       </div>
 
       {/* Line total */}
       <div className="text-sm font-semibold text-blue-600 w-16 text-right shrink-0">
-        ฿{(effectiveDisplayPrice * displayQty).toLocaleString()}
+        ฿{lineTotal(item, priceTier).toLocaleString()}
       </div>
     </div>
   )
